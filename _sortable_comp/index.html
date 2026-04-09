@@ -28,11 +28,10 @@ body {
     user-select: none;
     -webkit-user-select: none;
     flex-shrink: 0;
-    /* tell browser: don't scroll when touching this card */
     touch-action: none;
     transition: opacity 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
-.card:hover  { border-color: rgba(255,255,255,0.22); }
+.card:hover   { border-color: rgba(255,255,255,0.22); }
 .card.dragging  { opacity: 0.25; cursor: grabbing; }
 .card.drag-over {
     border-color: #4d9e7c;
@@ -73,8 +72,6 @@ body {
     font-size: 11px;
     display: flex; align-items: center; justify-content: center;
     z-index: 20;
-    /* restore normal touch behavior so tap fires click */
-    touch-action: auto;
     cursor: pointer;
 }
 .del:active { background: rgba(190,35,35,0.85); color: #fff; }
@@ -97,10 +94,11 @@ body {
 
 var _items = [];
 
-/* ── Streamlit messaging ───────────────────────────────────────────────────── */
+/* ── Streamlit messaging ─────────────────────────────────────────────── */
 function stMsg(type, extra) {
-    var msg = Object.assign({ isStreamlitMessage: true, type: type }, extra || {});
-    window.parent.postMessage(msg, "*");
+    window.parent.postMessage(
+        Object.assign({ isStreamlitMessage: true, type: type }, extra || {}), "*"
+    );
 }
 function stReady()   { stMsg("streamlit:componentReady", { apiVersion: 1 }); }
 function stValue(v)  { stMsg("streamlit:componentValue", { value: v, dataType: "json" }); }
@@ -115,39 +113,36 @@ window.addEventListener("message", function(e) {
 });
 stReady();
 
-/* ── Touch drag state ──────────────────────────────────────────────────────── */
-var _tc     = null;   // card being dragged
-var _tMoved = false;
-var _tX0    = 0;
-var _tY0    = 0;
-
-/* Find which card's bounding box contains (x,y), excluding one card */
-function cardAt(x, y, skip) {
-    var cards = document.querySelectorAll(".card");
-    for (var i = 0; i < cards.length; i++) {
-        if (cards[i] === skip) continue;
-        var r = cards[i].getBoundingClientRect();
-        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
-            return cards[i];
-        }
-    }
-    return null;
-}
-
+/* ── Helpers ─────────────────────────────────────────────────────────── */
 function clearDragOver() {
-    document.querySelectorAll(".drag-over").forEach(function(c) {
+    document.querySelectorAll(".card.drag-over").forEach(function(c) {
         c.classList.remove("drag-over");
     });
 }
 
 function sendOrder() {
-    var order = Array.from(document.querySelectorAll(".card")).map(function(c) {
-        return c.dataset.name;
+    stValue({
+        action: "reorder",
+        order: Array.from(document.querySelectorAll(".card")).map(function(c) {
+            return c.dataset.name;
+        })
     });
-    stValue({ action: "reorder", order: order });
 }
 
-/* ── Render ────────────────────────────────────────────────────────────────── */
+/* Find which card's bounding box contains point (x,y), skipping one card */
+function cardAt(x, y, skip) {
+    var all = document.querySelectorAll(".card");
+    for (var i = 0; i < all.length; i++) {
+        if (all[i] === skip) continue;
+        var r = all[i].getBoundingClientRect();
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return all[i];
+    }
+    return null;
+}
+
+/* ── Render ──────────────────────────────────────────────────────────── */
+var _desktopDragging = null;
+
 function render() {
     var grid = document.getElementById("grid");
     grid.innerHTML = "";
@@ -157,7 +152,6 @@ function render() {
         card.className = "card";
         card.dataset.name = item.name;
 
-        /* thumbnail or video icon */
         if (item.thumb) {
             var img = new Image();
             img.src = "data:image/jpeg;base64," + item.thumb;
@@ -169,66 +163,54 @@ function render() {
             card.appendChild(ph);
         }
 
-        /* index number */
         var num = document.createElement("div");
         num.className = "num";
         num.textContent = String(idx + 1);
         card.appendChild(num);
 
-        /* filename label */
         var lbl = document.createElement("div");
         lbl.className = "lbl";
         lbl.title = item.name;
         lbl.textContent = item.name.length > 10 ? item.name.slice(0, 9) + "…" : item.name;
         card.appendChild(lbl);
 
-        /* ── Delete button ─────────────────────────────────────────────────── */
+        /* delete button — desktop click only (mobile handled by grid touchend) */
         var del = document.createElement("div");
         del.className = "del";
         del.textContent = "✕";
-        /* click works on both desktop and mobile (synthesised from tap) */
         del.addEventListener("click", function(e) {
             e.stopPropagation();
             stValue({ action: "delete", name: item.name });
         });
-        /* on touchend on del: also send delete (belt+suspenders for iOS) */
-        del.addEventListener("touchend", function(e) {
-            e.preventDefault();   // prevent ghost click
-            e.stopPropagation();  // don't reach grid touchend
-            stValue({ action: "delete", name: item.name });
-        });
         card.appendChild(del);
 
-        /* ── Desktop drag (HTML5) ──────────────────────────────────────────── */
+        /* ── Desktop HTML5 drag ──────────────────────────────────────── */
         card.draggable = true;
 
         card.addEventListener("dragstart", function(e) {
-            _dragging = card;
+            _desktopDragging = card;
             e.dataTransfer.effectAllowed = "move";
             setTimeout(function() { card.classList.add("dragging"); }, 0);
         });
-
         card.addEventListener("dragend", function() {
-            if (_dragging) _dragging.classList.remove("dragging");
+            if (_desktopDragging) _desktopDragging.classList.remove("dragging");
             clearDragOver();
-            _dragging = null;
+            _desktopDragging = null;
             sendOrder();
             setTimeout(updateHeight, 30);
         });
-
         card.addEventListener("dragover", function(e) {
             e.preventDefault();
-            if (!_dragging || _dragging === card) return;
+            if (!_desktopDragging || _desktopDragging === card) return;
             clearDragOver();
             card.classList.add("drag-over");
             var rect = card.getBoundingClientRect();
-            grid.insertBefore(_dragging, e.clientX < rect.left + rect.width / 2 ? card : card.nextSibling);
+            grid.insertBefore(_desktopDragging,
+                e.clientX < rect.left + rect.width / 2 ? card : card.nextSibling);
         });
-
         card.addEventListener("dragleave", function(e) {
             if (!card.contains(e.relatedTarget)) card.classList.remove("drag-over");
         });
-
         card.addEventListener("drop", function(e) {
             e.preventDefault();
             card.classList.remove("drag-over");
@@ -237,80 +219,110 @@ function render() {
         grid.appendChild(card);
     });
 
-    attachTouchHandlers();
+    attachTouchHandlers(grid);
     updateHeight();
 }
 
-var _dragging = null;
+/* ── Mobile touch — ALL handled via grid delegation ─────────────────── */
+var _touch = {
+    card:     null,
+    onDel:    false,
+    delName:  null,
+    x0: 0, y0: 0,
+    moved:    false,
+    dragging: false
+};
+var _touchListenersAttached = false;
 
-/* ── Touch handlers (event delegation on grid) ─────────────────────────────── */
-function attachTouchHandlers() {
-    var grid = document.getElementById("grid");
+function attachTouchHandlers(grid) {
+    /* attach only once — even across re-renders */
+    if (_touchListenersAttached) return;
+    _touchListenersAttached = true;
 
-    /* passive:true so the browser still fires click on del after a tap */
+    /* passive:true — doesn't block click on del */
     grid.addEventListener("touchstart", function(e) {
-        var touch = e.touches[0];
-        var target = touch.target.closest ? touch.target.closest(".card") : null;
-        if (!target) return;
+        var t = e.touches[0];
+        var el = t.target && t.target.closest ? t.target.closest(".card") : null;
+        if (!el) return;
 
-        /* if the tap is on the delete button, skip drag init */
-        var del = target.querySelector(".del");
-        if (del && del.contains(touch.target)) return;
+        var delEl = el.querySelector(".del");
+        var hitDel = delEl && (t.target === delEl || delEl.contains(t.target));
 
-        _tc     = target;
-        _tX0    = touch.clientX;
-        _tY0    = touch.clientY;
-        _tMoved = false;
+        _touch.card    = el;
+        _touch.onDel   = hitDel;
+        _touch.delName = hitDel ? el.dataset.name : null;
+        _touch.x0      = t.clientX;
+        _touch.y0      = t.clientY;
+        _touch.moved   = false;
+        _touch.dragging = false;
     }, { passive: true });
 
-    /* passive:false so we can call preventDefault to stop page scroll */
+    /* passive:false — we call preventDefault to stop page scroll during drag */
     grid.addEventListener("touchmove", function(e) {
-        if (!_tc) return;
+        if (!_touch.card) return;
 
-        var touch = e.touches[0];
-        var dx = Math.abs(touch.clientX - _tX0);
-        var dy = Math.abs(touch.clientY - _tY0);
+        var t = e.touches[0];
+        var dx = Math.abs(t.clientX - _touch.x0);
+        var dy = Math.abs(t.clientY - _touch.y0);
+        if (dx > 6 || dy > 6) _touch.moved = true;
 
-        /* wait for 8px of movement before committing to drag */
-        if (!_tMoved) {
-            if (dx < 8 && dy < 8) return;
-            _tMoved = true;
-            _tc.classList.add("dragging");
-        }
+        /* if dragging over del area — just move, don't start drag */
+        if (_touch.onDel) return;
+        if (!_touch.moved) return;
 
-        /* stop page/iframe scrolling */
+        /* stop scroll */
         e.preventDefault();
 
-        var over = cardAt(touch.clientX, touch.clientY, _tc);
+        if (!_touch.dragging) {
+            _touch.dragging = true;
+            _touch.card.classList.add("dragging");
+        }
+
+        var over = cardAt(t.clientX, t.clientY, _touch.card);
         if (over) {
             clearDragOver();
             over.classList.add("drag-over");
             var r = over.getBoundingClientRect();
-            var insertBefore = touch.clientX < r.left + r.width / 2;
-            document.getElementById("grid").insertBefore(_tc, insertBefore ? over : over.nextSibling);
+            document.getElementById("grid").insertBefore(
+                _touch.card,
+                t.clientX < r.left + r.width / 2 ? over : over.nextSibling
+            );
         }
     }, { passive: false });
 
-    grid.addEventListener("touchend", function(e) {
-        if (!_tc) return;
-        _tc.classList.remove("dragging");
+    grid.addEventListener("touchend", function() {
+        if (!_touch.card) return;
+
+        if (_touch.onDel && !_touch.moved) {
+            /* ── TAP on delete button ── */
+            stValue({ action: "delete", name: _touch.delName });
+        } else if (_touch.dragging) {
+            /* ── end of drag ── */
+            _touch.card.classList.remove("dragging");
+            clearDragOver();
+            sendOrder();
+        }
+
         clearDragOver();
-        if (_tMoved) sendOrder();
-        _tc     = null;
-        _tMoved = false;
+        _touch.card     = null;
+        _touch.onDel    = false;
+        _touch.dragging = false;
+        _touch.moved    = false;
         setTimeout(updateHeight, 30);
     });
 
     grid.addEventListener("touchcancel", function() {
-        if (_tc) _tc.classList.remove("dragging");
+        if (_touch.card) _touch.card.classList.remove("dragging");
         clearDragOver();
-        _tc = null; _tMoved = false;
+        _touch.card     = null;
+        _touch.onDel    = false;
+        _touch.dragging = false;
+        _touch.moved    = false;
     });
 }
 
 function updateHeight() {
-    var h = document.getElementById("grid").scrollHeight;
-    stHeight(h + 12);
+    stHeight(document.getElementById("grid").scrollHeight + 12);
 }
 </script>
 </body>
