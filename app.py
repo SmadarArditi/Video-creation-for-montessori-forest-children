@@ -582,9 +582,10 @@ header[data-testid="stHeader"] {
 
 # ─── Session State ────────────────────────────────────────────────────────────
 
-if "media_order"    not in st.session_state: st.session_state.media_order    = []
-if "deleted_files"  not in st.session_state: st.session_state.deleted_files  = set()
-if "rendered_video" not in st.session_state: st.session_state.rendered_video = None
+if "media_order"         not in st.session_state: st.session_state.media_order         = []
+if "deleted_files"       not in st.session_state: st.session_state.deleted_files       = set()
+if "rendered_video"      not in st.session_state: st.session_state.rendered_video      = None
+if "compressed_videos"   not in st.session_state: st.session_state.compressed_videos   = {}
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -620,6 +621,33 @@ def cached_dur(ab: bytes, fn: str) -> float:
     finally:
         try: os.unlink(tmp)
         except: pass
+
+
+@st.cache_data(show_spinner=False)
+def compress_video_cached(ab: bytes, fn: str) -> bytes:
+    """Compress video to max 720p with ffmpeg. Falls back to original on error."""
+    import subprocess
+    import imageio_ffmpeg
+    suffix = Path(fn).suffix.lower() or ".mp4"
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
+        f.write(ab); inp = f.name
+    out = inp + "_cmp.mp4"
+    try:
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        subprocess.run([
+            ffmpeg, "-y", "-i", inp,
+            "-vf", "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease",
+            "-c:v", "libx264", "-crf", "28", "-preset", "fast",
+            "-c:a", "aac", "-b:a", "128k",
+            out,
+        ], capture_output=True, check=True, timeout=120)
+        return Path(out).read_bytes()
+    except Exception:
+        return ab  # fallback — original unchanged
+    finally:
+        for p in [inp, out]:
+            try: os.unlink(p)
+            except: pass
 
 
 @st.cache_data(show_spinner=False)
@@ -807,6 +835,21 @@ with col1:
         if unames.isdisjoint(known):
             st.session_state.deleted_files = set()
         sync_order(media_files)
+
+        # כווץ סרטונים חדשים אוטומטית ל-720p
+        _new_vids = [f for f in media_files
+                     if Path(f.name).suffix.lower() in VIDEO_EXTENSIONS
+                     and f.name not in st.session_state.compressed_videos
+                     and f.name not in st.session_state.deleted_files]
+        for _vf in _new_vids:
+            with st.spinner(f"🗜️ מכווץ {_vf.name}…"):
+                _orig = _vf.getvalue()
+                _cmp  = compress_video_cached(_orig, _vf.name)
+                st.session_state.compressed_videos[_vf.name] = _cmp
+                _saved = len(_orig) - len(_cmp)
+                if _saved > 50_000:
+                    st.caption(f"✅ {_vf.name} — חסכנו {_saved/1_048_576:.1f} MB")
+
         imgs = [f for f in media_files if Path(f.name).suffix.lower() in IMAGE_EXTENSIONS
                 and f.name not in st.session_state.deleted_files]
         vids = [f for f in media_files if Path(f.name).suffix.lower() in VIDEO_EXTENSIONS
@@ -958,7 +1001,11 @@ if media_files and audio_file and st.button("🎬  צרי את הסרטון"):
 
         mpaths = []
         for f in od:
-            p = tp / f.name; p.write_bytes(f.getvalue()); mpaths.append(str(p))
+            if Path(f.name).suffix.lower() in VIDEO_EXTENSIONS:
+                data = st.session_state.compressed_videos.get(f.name, f.getvalue())
+            else:
+                data = f.getvalue()
+            p = tp / f.name; p.write_bytes(data); mpaths.append(str(p))
 
         ap = str(tp / audio_file.name)
         Path(ap).write_bytes(audio_file.getvalue())
