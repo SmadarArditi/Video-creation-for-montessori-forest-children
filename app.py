@@ -715,6 +715,11 @@ if _hero_b64:
         f"[data-testid='stAppViewContainer'] > .main > .block-container {{"
         f"  padding-top: 750px !important;"
         f"}}"
+        f"@media (max-width: 640px) {{"
+        f"  [data-testid='stAppViewContainer'] > .main > .block-container {{"
+        f"    padding-top: 300px !important;"
+        f"  }}"
+        f"}}"
         f"</style>",
         unsafe_allow_html=True,
     )
@@ -783,7 +788,7 @@ else:
         unsafe_allow_html=True,
     )
 
-st.markdown('<div style="height:300px"></div>', unsafe_allow_html=True)
+st.markdown('<div class="hero-spacer" style="height:300px"></div><style>@media(max-width:640px){.hero-spacer{height:20px!important}}</style>', unsafe_allow_html=True)
 st.divider()
 
 # ─── UPLOAD ───────────────────────────────────────────────────────────────────

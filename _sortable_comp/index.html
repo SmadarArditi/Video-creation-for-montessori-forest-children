@@ -27,6 +27,8 @@ body {
     transition: border-color 0.15s, box-shadow 0.15s;
     flex-shrink: 0;
     user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
 }
 .card:hover { border-color: rgba(255,255,255,0.22); }
 .card.dragging { opacity: 0.25; cursor: grabbing; }
@@ -92,6 +94,10 @@ body {
 var _items = [];
 var _dragging = null;
 
+// touch state
+var _touchDragging = null;
+var _touchHoldTimer = null;
+
 function stMsg(type, extra) {
     var msg = Object.assign({ isStreamlitMessage: true, type: type }, extra || {});
     window.parent.postMessage(msg, "*");
@@ -151,6 +157,7 @@ function render() {
         });
         card.appendChild(del);
 
+        // ── Mouse drag (desktop) ──────────────────────────────────────────────
         card.addEventListener("dragstart", function(e) {
             _dragging = card;
             e.dataTransfer.effectAllowed = "move";
@@ -184,6 +191,67 @@ function render() {
             e.preventDefault();
             card.classList.remove("drag-over");
         });
+
+        // ── Touch drag (mobile) ───────────────────────────────────────────────
+        card.addEventListener("touchstart", function(e) {
+            // Allow tap on delete button to pass through
+            if (e.target === del || del.contains(e.target)) return;
+
+            var touch = e.touches[0];
+            var startX = touch.clientX;
+            var startY = touch.clientY;
+            var moved = false;
+
+            function onTouchMove(ev) {
+                var t = ev.touches[0];
+                var dx = Math.abs(t.clientX - startX);
+                var dy = Math.abs(t.clientY - startY);
+
+                // Only start drag after 8px movement (avoids accidental drags)
+                if (!moved && (dx > 8 || dy > 8)) {
+                    moved = true;
+                    _touchDragging = card;
+                    card.classList.add("dragging");
+                }
+
+                if (!_touchDragging) return;
+                ev.preventDefault();
+
+                // Find card under finger (hide dragged card temporarily)
+                card.style.pointerEvents = "none";
+                var below = document.elementFromPoint(t.clientX, t.clientY);
+                card.style.pointerEvents = "";
+
+                var target = below && below.closest ? below.closest(".card") : null;
+                if (target && target !== card) {
+                    grid.querySelectorAll(".drag-over").forEach(function(c) { c.classList.remove("drag-over"); });
+                    target.classList.add("drag-over");
+                    var rect = target.getBoundingClientRect();
+                    var before = t.clientX < rect.left + rect.width / 2;
+                    grid.insertBefore(card, before ? target : target.nextSibling);
+                }
+            }
+
+            function onTouchEnd() {
+                card.removeEventListener("touchmove", onTouchMove);
+                card.removeEventListener("touchend", onTouchEnd);
+                card.removeEventListener("touchcancel", onTouchEnd);
+
+                grid.querySelectorAll(".drag-over").forEach(function(c) { c.classList.remove("drag-over"); });
+                card.classList.remove("dragging");
+
+                if (_touchDragging) {
+                    _touchDragging = null;
+                    var newOrder = Array.from(grid.querySelectorAll(".card")).map(function(c) { return c.dataset.name; });
+                    stValue({ action: "reorder", order: newOrder });
+                    setTimeout(updateHeight, 30);
+                }
+            }
+
+            card.addEventListener("touchmove", onTouchMove, { passive: false });
+            card.addEventListener("touchend", onTouchEnd);
+            card.addEventListener("touchcancel", onTouchEnd);
+        }, { passive: true });
 
         grid.appendChild(card);
     });

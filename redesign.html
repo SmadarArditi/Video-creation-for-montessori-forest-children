@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>יוצר סרטונים לילדי החורש - עיצוב מחדש</title>
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --forest-dark: #1a2621;
+            --forest-medium: #2d3d36;
+            --forest-light: #4a5d54;
+            --peach-accent: #fbd9d0;
+            --sand-neutral: #d9d2c7;
+            --text-main: #f1f5f9;
+        }
+        body {
+            font-family: 'Heebo', sans-serif;
+            background-color: var(--forest-dark);
+            color: var(--text-main);
+            background-image: radial-gradient(circle at top right, #24332c, transparent),
+                              radial-gradient(circle at bottom left, #1a2621, transparent);
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 28px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+        .upload-zone {
+            border: 2px dashed rgba(217, 210, 199, 0.2);
+            background: rgba(255, 255, 255, 0.02);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .upload-zone:hover {
+            border-color: var(--peach-accent);
+            background: rgba(251, 217, 208, 0.08);
+            transform: scale(1.01);
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #fbd9d0 0%, #f7c5b8 100%);
+            color: #1a2621;
+            font-weight: 800;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(251, 217, 208, 0.2);
+        }
+        .btn-primary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 25px rgba(251, 217, 208, 0.4);
+            filter: brightness(1.05);
+        }
+        .accent-peach { color: var(--peach-accent); }
+        .bg-forest-medium { background-color: var(--forest-medium); }
+        
+        /* Custom range slider styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: var(--peach-accent);
+            cursor: pointer;
+            margin-top: -8px;
+            box-shadow: 0 0 15px rgba(251, 217, 208, 0.5);
+            border: 2px solid var(--forest-dark);
+        }
+        
+        .logo-text {
+            line-height: 0.85;
+            letter-spacing: -0.05em;
+        }
+    </style>
+</head>
+<body class="min-h-screen py-16 px-6">
+    <div class="max-w-5xl mx-auto">
+        <!-- Header Section -->
+        <header class="text-center mb-20">
+            <div class="flex flex-col items-center justify-center">
+                <div class="mb-6 group">
+                    <h1 class="text-7xl font-black logo-text accent-peach transition-transform duration-500 group-hover:scale-105">ילדי<br>החורש</h1>
+                    <div class="h-1 w-24 bg-peach-accent mx-auto mt-4 opacity-30 rounded-full"></div>
+                    <p class="text-sm tracking-[0.4em] uppercase opacity-60 mt-4 font-light" style="color: var(--sand-neutral)">מחנה מונטסורי יער</p>
+                </div>
+                <h2 class="text-4xl font-bold mt-6 tracking-tight">יוצר סרטונים חכם</h2>
+                <p class="text-slate-400 mt-4 max-w-lg mx-auto text-lg leading-relaxed">העלי את רגעי הקסם מהיער, בחרי שיר, וקבלי סרטון רילס מושלם שמסונכרן לקצב המוזיקה.</p>
+            </div>
+        </header>
+
+        <main class="space-y-10">
+            <!-- Upload Section -->
+            <div class="grid lg:grid-cols-2 gap-8">
+                <!-- Media Upload -->
+                <div class="glass-card p-10 flex flex-col">
+                    <div class="flex items-center justify-between mb-8">
+                        <div class="flex items-center gap-4">
+                            <div class="w-12 h-12 rounded-2xl bg-white/5 flex items-center justify-center text-2xl">📸</div>
+                            <h3 class="text-2xl font-bold">מדיה</h3>
+                        </div>
+                        <span class="text-xs font-medium px-3 py-1 rounded-full bg-white/5 text-slate-400">תמונות וסרטונים</span>
+                    </div>
+                    <div class="upload-zone flex-grow rounded-3xl p-10 flex flex-col items-center justify-center text-center cursor-pointer">
+                        <div class="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mb-6 group-hover:bg-peach-accent/10 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 accent-peach" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                        </div>
+                        <p class="text-xl font-semibold mb-2">גררי קבצים לכאן</p>
+                        <p class="text-sm text-slate-500 max-w-[200px]">תומך בפורמטים MP4, MOV, JPG, PNG</p>
+                    </div>
+                </div>
+
+                <!-- Music Upload -->
+                <div class="glass-card p-10 flex flex-col">
+                    <div class="flex items-center justify-between mb-8">
+                        <div class="flex items-center gap-4">
+                            <div class="w-12 h-12 rounded-2xl bg-white/5 flex items-center justify-center text-2xl">🎵</div>
+                            <h3 class="text-2xl font-bold">מוזיקה</h3>
+                        </div>
+                        <span class="text-xs font-medium px-3 py-1 rounded-full bg-white/5 text-slate-400">קובץ סאונד</span>
+                    </div>
+                    <div class="upload-zone flex-grow rounded-3xl p-10 flex flex-col items-center justify-center text-center cursor-pointer">
+                        <div class="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mb-6">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 accent-peach" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                            </svg>
+                        </div>
+                        <p class="text-xl font-semibold mb-2">בחרי שיר מלווה</p>
+                        <p class="text-sm text-slate-500 max-w-[200px]">MP3, WAV, M4A עד 200MB</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Settings Section -->
+            <div class="glass-card p-10">
+                <div class="flex items-center gap-4 mb-10">
+                    <div class="w-12 h-12 rounded-2xl bg-white/5 flex items-center justify-center text-2xl">⚙️</div>
+                    <h3 class="text-2xl font-bold">התאמה אישית</h3>
+                </div>
+                
+                <div class="grid md:grid-cols-2 gap-16">
+                    <!-- Order Setting -->
+                    <div class="space-y-6">
+                        <div class="flex items-center justify-between">
+                            <label class="text-lg font-medium flex items-center gap-3">
+                                סדר הופעת המדיה
+                                <div class="group relative">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 opacity-30 cursor-help" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                </div>
+                            </label>
+                        </div>
+                        <div class="relative">
+                            <select class="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 focus:outline-none focus:border-peach-accent/50 transition-all appearance-none text-lg cursor-pointer">
+                                <option class="bg-[#1a2621]">לפי סדר ההעלאה</option>
+                                <option class="bg-[#1a2621]">ערבוב אקראי (Shuffle)</option>
+                                <option class="bg-[#1a2621]">לפי תאריך צילום</option>
+                            </select>
+                            <div class="absolute left-6 top-1/2 -translate-y-1/2 pointer-events-none opacity-40">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Beats Setting -->
+                    <div class="space-y-6">
+                        <div class="flex items-center justify-between">
+                            <label class="text-lg font-medium">קצב החלפת תמונות</label>
+                            <div class="flex items-center gap-2">
+                                <span class="text-sm opacity-50">ביטים:</span>
+                                <span class="accent-peach font-black text-2xl" id="beatValue">2</span>
+                            </div>
+                        </div>
+                        <div class="pt-2">
+                            <input type="range" min="1" max="8" value="2" class="w-full" oninput="document.getElementById('beatValue').innerText = this.value">
+                            <div class="flex justify-between text-xs mt-4 font-medium opacity-40 tracking-wider">
+                                <span>מהיר מאוד</span>
+                                <span>רגוע ואיטי</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Button -->
+            <div class="pt-6">
+                <button class="btn-primary w-full py-6 rounded-3xl text-2xl shadow-2xl flex items-center justify-center gap-4 group">
+                    <span>צרי את הקסם עכשיו</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 transition-transform group-hover:translate-x-[-8px]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3" />
+                    </svg>
+                </button>
+                <div class="flex items-center justify-center gap-2 mt-6 opacity-40 text-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                    </svg>
+                    <span>הקבצים שלך מעובדים באופן מאובטח ופרטי</span>
+                </div>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="mt-24 text-center">
+            <p class="text-slate-500 text-sm font-light tracking-widest uppercase">&copy; 2024 ילדי החורש &bull; מחנה מונטסורי יער</p>
+        </footer>
+    </div>
+</body>
+</html>
