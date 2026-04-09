@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+    background: transparent;
+    font-family: Heebo, Arial, sans-serif;
+    overflow: hidden;
+    padding: 4px;
+}
+#grid {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.card {
+    position: relative;
+    width: 90px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: rgba(255,255,255,0.04);
+    border: 1.5px solid rgba(255,255,255,0.1);
+    cursor: grab;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    flex-shrink: 0;
+    user-select: none;
+}
+.card:hover { border-color: rgba(255,255,255,0.22); }
+.card.dragging { opacity: 0.25; cursor: grabbing; }
+.card.drag-over {
+    border-color: #4d9e7c;
+    box-shadow: 0 0 16px rgba(77,158,124,0.55);
+}
+.card img {
+    width: 90px; height: 90px;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+}
+.vid-ph {
+    width: 90px; height: 90px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2.2rem;
+    background: rgba(255,255,255,0.03);
+    pointer-events: none;
+}
+.lbl {
+    font-size: 9.5px;
+    color: rgba(255,255,255,0.38);
+    padding: 3px 5px 4px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background: rgba(0,0,0,0.22);
+    pointer-events: none;
+}
+.del {
+    position: absolute;
+    top: 4px; right: 4px;
+    width: 20px; height: 20px;
+    background: rgba(0,0,0,0.62);
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.18);
+    color: rgba(255,255,255,0.7);
+    font-size: 9px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.12s, color 0.12s;
+    z-index: 10;
+}
+.del:hover { background: rgba(190,35,35,0.85); color: #fff; }
+.num {
+    position: absolute;
+    bottom: 21px; left: 4px;
+    background: rgba(0,0,0,0.58);
+    color: rgba(255,255,255,0.62);
+    font-size: 9px; font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 3px;
+    pointer-events: none;
+}
+</style>
+</head>
+<body>
+<div id="grid"></div>
+<script>
+"use strict";
+var _items = [];
+var _dragging = null;
+
+function stMsg(type, extra) {
+    var msg = Object.assign({ isStreamlitMessage: true, type: type }, extra || {});
+    window.parent.postMessage(msg, "*");
+}
+function stReady()      { stMsg("streamlit:componentReady", { apiVersion: 1 }); }
+function stValue(v)     { stMsg("streamlit:componentValue", { value: v, dataType: "json" }); }
+function stHeight(h)    { stMsg("streamlit:setFrameHeight", { height: h }); }
+
+window.addEventListener("message", function(e) {
+    if (!e.data || !e.data.type) return;
+    if (e.data.type === "streamlit:render") {
+        _items = (e.data.args && e.data.args.items) || [];
+        render();
+    }
+});
+
+stReady();
+
+function render() {
+    var grid = document.getElementById("grid");
+    grid.innerHTML = "";
+
+    _items.forEach(function(item, idx) {
+        var card = document.createElement("div");
+        card.className = "card";
+        card.draggable = true;
+        card.dataset.name = item.name;
+
+        if (item.thumb) {
+            var img = new Image();
+            img.src = "data:image/jpeg;base64," + item.thumb;
+            card.appendChild(img);
+        } else {
+            var ph = document.createElement("div");
+            ph.className = "vid-ph";
+            ph.textContent = "🎬";
+            card.appendChild(ph);
+        }
+
+        var num = document.createElement("div");
+        num.className = "num";
+        num.textContent = String(idx + 1);
+        card.appendChild(num);
+
+        var lbl = document.createElement("div");
+        lbl.className = "lbl";
+        lbl.title = item.name;
+        lbl.textContent = item.name.length > 10 ? item.name.slice(0, 9) + "…" : item.name;
+        card.appendChild(lbl);
+
+        var del = document.createElement("div");
+        del.className = "del";
+        del.textContent = "✕";
+        del.addEventListener("click", function(e) {
+            e.stopPropagation();
+            stValue({ action: "delete", name: item.name });
+        });
+        card.appendChild(del);
+
+        card.addEventListener("dragstart", function(e) {
+            _dragging = card;
+            e.dataTransfer.effectAllowed = "move";
+            setTimeout(function() { card.classList.add("dragging"); }, 0);
+        });
+
+        card.addEventListener("dragend", function() {
+            if (_dragging) _dragging.classList.remove("dragging");
+            grid.querySelectorAll(".drag-over").forEach(function(c) { c.classList.remove("drag-over"); });
+            _dragging = null;
+            var newOrder = Array.from(grid.querySelectorAll(".card")).map(function(c) { return c.dataset.name; });
+            stValue({ action: "reorder", order: newOrder });
+            setTimeout(updateHeight, 30);
+        });
+
+        card.addEventListener("dragover", function(e) {
+            e.preventDefault();
+            if (!_dragging || _dragging === card) return;
+            grid.querySelectorAll(".drag-over").forEach(function(c) { c.classList.remove("drag-over"); });
+            card.classList.add("drag-over");
+            var rect = card.getBoundingClientRect();
+            var before = e.clientX < rect.left + rect.width / 2;
+            grid.insertBefore(_dragging, before ? card : card.nextSibling);
+        });
+
+        card.addEventListener("dragleave", function(e) {
+            if (!card.contains(e.relatedTarget)) card.classList.remove("drag-over");
+        });
+
+        card.addEventListener("drop", function(e) {
+            e.preventDefault();
+            card.classList.remove("drag-over");
+        });
+
+        grid.appendChild(card);
+    });
+
+    updateHeight();
+}
+
+function updateHeight() {
+    var h = document.getElementById("grid").scrollHeight;
+    stHeight(h + 12);
+}
+</script>
+</body>
+</html>
