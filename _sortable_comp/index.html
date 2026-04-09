@@ -2,6 +2,7 @@
 <html>
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
@@ -9,6 +10,7 @@ body {
     font-family: Heebo, Arial, sans-serif;
     overflow: hidden;
     padding: 4px;
+    touch-action: none;
 }
 #grid {
     display: flex;
@@ -24,7 +26,7 @@ body {
     background: rgba(255,255,255,0.04);
     border: 1.5px solid rgba(255,255,255,0.1);
     cursor: grab;
-    transition: border-color 0.15s, box-shadow 0.15s;
+    transition: border-color 0.15s, box-shadow 0.15s, opacity 0.15s;
     flex-shrink: 0;
     user-select: none;
     -webkit-user-select: none;
@@ -63,18 +65,19 @@ body {
 .del {
     position: absolute;
     top: 4px; right: 4px;
-    width: 20px; height: 20px;
+    width: 24px; height: 24px;
     background: rgba(0,0,0,0.62);
     border-radius: 50%;
     border: 1px solid rgba(255,255,255,0.18);
     color: rgba(255,255,255,0.7);
-    font-size: 9px;
+    font-size: 11px;
     cursor: pointer;
     display: flex; align-items: center; justify-content: center;
     transition: background 0.12s, color 0.12s;
     z-index: 10;
+    touch-action: auto;
 }
-.del:hover { background: rgba(190,35,35,0.85); color: #fff; }
+.del:hover, .del:active { background: rgba(190,35,35,0.85); color: #fff; }
 .num {
     position: absolute;
     bottom: 21px; left: 4px;
@@ -91,20 +94,26 @@ body {
 <div id="grid"></div>
 <script>
 "use strict";
-var _items = [];
-var _dragging = null;
 
-// touch state
-var _touchDragging = null;
-var _touchHoldTimer = null;
+var _items = [];
+
+// Active drag state (only one drag at a time)
+var _drag = {
+    card: null,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    moved: false,
+    originalOrder: []
+};
 
 function stMsg(type, extra) {
     var msg = Object.assign({ isStreamlitMessage: true, type: type }, extra || {});
     window.parent.postMessage(msg, "*");
 }
-function stReady()      { stMsg("streamlit:componentReady", { apiVersion: 1 }); }
-function stValue(v)     { stMsg("streamlit:componentValue", { value: v, dataType: "json" }); }
-function stHeight(h)    { stMsg("streamlit:setFrameHeight", { height: h }); }
+function stReady()   { stMsg("streamlit:componentReady", { apiVersion: 1 }); }
+function stValue(v)  { stMsg("streamlit:componentValue", { value: v, dataType: "json" }); }
+function stHeight(h) { stMsg("streamlit:setFrameHeight", { height: h }); }
 
 window.addEventListener("message", function(e) {
     if (!e.data || !e.data.type) return;
@@ -123,9 +132,9 @@ function render() {
     _items.forEach(function(item, idx) {
         var card = document.createElement("div");
         card.className = "card";
-        card.draggable = true;
         card.dataset.name = item.name;
 
+        // Thumbnail or video placeholder
         if (item.thumb) {
             var img = new Image();
             img.src = "data:image/jpeg;base64," + item.thumb;
@@ -137,121 +146,120 @@ function render() {
             card.appendChild(ph);
         }
 
+        // Index number
         var num = document.createElement("div");
         num.className = "num";
         num.textContent = String(idx + 1);
         card.appendChild(num);
 
+        // File name label
         var lbl = document.createElement("div");
         lbl.className = "lbl";
         lbl.title = item.name;
         lbl.textContent = item.name.length > 10 ? item.name.slice(0, 9) + "…" : item.name;
         card.appendChild(lbl);
 
+        // Delete button — standalone, no drag
         var del = document.createElement("div");
         del.className = "del";
         del.textContent = "✕";
+        del.addEventListener("pointerdown", function(e) {
+            e.stopPropagation(); // prevent card drag from starting
+        });
         del.addEventListener("click", function(e) {
             e.stopPropagation();
             stValue({ action: "delete", name: item.name });
         });
         card.appendChild(del);
 
-        // ── Mouse drag (desktop) ──────────────────────────────────────────────
-        card.addEventListener("dragstart", function(e) {
-            _dragging = card;
-            e.dataTransfer.effectAllowed = "move";
-            setTimeout(function() { card.classList.add("dragging"); }, 0);
-        });
+        // ── Pointer Events drag (works on mouse AND touch) ──────────────────
+        card.addEventListener("pointerdown", function(e) {
+            // Ignore if delete button was the target
+            if (del === e.target || del.contains(e.target)) return;
+            // Only primary button (left-click / first touch)
+            if (e.button !== 0 && e.pointerType === "mouse") return;
 
-        card.addEventListener("dragend", function() {
-            if (_dragging) _dragging.classList.remove("dragging");
-            grid.querySelectorAll(".drag-over").forEach(function(c) { c.classList.remove("drag-over"); });
-            _dragging = null;
-            var newOrder = Array.from(grid.querySelectorAll(".card")).map(function(c) { return c.dataset.name; });
-            stValue({ action: "reorder", order: newOrder });
-            setTimeout(updateHeight, 30);
-        });
-
-        card.addEventListener("dragover", function(e) {
             e.preventDefault();
-            if (!_dragging || _dragging === card) return;
-            grid.querySelectorAll(".drag-over").forEach(function(c) { c.classList.remove("drag-over"); });
-            card.classList.add("drag-over");
-            var rect = card.getBoundingClientRect();
-            var before = e.clientX < rect.left + rect.width / 2;
-            grid.insertBefore(_dragging, before ? card : card.nextSibling);
+
+            if (card.setPointerCapture) card.setPointerCapture(e.pointerId);
+
+            _drag.card = card;
+            _drag.pointerId = e.pointerId;
+            _drag.startX = e.clientX;
+            _drag.startY = e.clientY;
+            _drag.moved = false;
+            // Snapshot current order before drag
+            _drag.originalOrder = Array.from(
+                document.getElementById("grid").querySelectorAll(".card")
+            ).map(function(c) { return c.dataset.name; });
         });
 
-        card.addEventListener("dragleave", function(e) {
-            if (!card.contains(e.relatedTarget)) card.classList.remove("drag-over");
-        });
+        card.addEventListener("pointermove", function(e) {
+            if (_drag.card !== card || e.pointerId !== _drag.pointerId) return;
 
-        card.addEventListener("drop", function(e) {
-            e.preventDefault();
-            card.classList.remove("drag-over");
-        });
+            var dx = Math.abs(e.clientX - _drag.startX);
+            var dy = Math.abs(e.clientY - _drag.startY);
 
-        // ── Touch drag (mobile) ───────────────────────────────────────────────
-        card.addEventListener("touchstart", function(e) {
-            // Allow tap on delete button to pass through
-            if (e.target === del || del.contains(e.target)) return;
-
-            var touch = e.touches[0];
-            var startX = touch.clientX;
-            var startY = touch.clientY;
-            var moved = false;
-
-            function onTouchMove(ev) {
-                var t = ev.touches[0];
-                var dx = Math.abs(t.clientX - startX);
-                var dy = Math.abs(t.clientY - startY);
-
-                // Only start drag after 8px movement (avoids accidental drags)
-                if (!moved && (dx > 8 || dy > 8)) {
-                    moved = true;
-                    _touchDragging = card;
-                    card.classList.add("dragging");
-                }
-
-                if (!_touchDragging) return;
-                ev.preventDefault();
-
-                // Find card under finger (hide dragged card temporarily)
-                card.style.pointerEvents = "none";
-                var below = document.elementFromPoint(t.clientX, t.clientY);
-                card.style.pointerEvents = "";
-
-                var target = below && below.closest ? below.closest(".card") : null;
-                if (target && target !== card) {
-                    grid.querySelectorAll(".drag-over").forEach(function(c) { c.classList.remove("drag-over"); });
-                    target.classList.add("drag-over");
-                    var rect = target.getBoundingClientRect();
-                    var before = t.clientX < rect.left + rect.width / 2;
-                    grid.insertBefore(card, before ? target : target.nextSibling);
-                }
+            // Start visual drag after 8px movement
+            if (!_drag.moved && (dx > 8 || dy > 8)) {
+                _drag.moved = true;
+                card.classList.add("dragging");
             }
+            if (!_drag.moved) return;
 
-            function onTouchEnd() {
-                card.removeEventListener("touchmove", onTouchMove);
-                card.removeEventListener("touchend", onTouchEnd);
-                card.removeEventListener("touchcancel", onTouchEnd);
+            e.preventDefault();
 
-                grid.querySelectorAll(".drag-over").forEach(function(c) { c.classList.remove("drag-over"); });
-                card.classList.remove("dragging");
+            // Find card under pointer (temporarily remove pointer-events from dragged card)
+            card.style.pointerEvents = "none";
+            var below = document.elementFromPoint(e.clientX, e.clientY);
+            card.style.pointerEvents = "";
 
-                if (_touchDragging) {
-                    _touchDragging = null;
-                    var newOrder = Array.from(grid.querySelectorAll(".card")).map(function(c) { return c.dataset.name; });
+            var target = below && below.closest ? below.closest(".card") : null;
+            if (target && target !== card) {
+                document.querySelectorAll(".drag-over").forEach(function(c) {
+                    c.classList.remove("drag-over");
+                });
+                target.classList.add("drag-over");
+                var rect = target.getBoundingClientRect();
+                var insertBefore = e.clientX < rect.left + rect.width / 2;
+                document.getElementById("grid").insertBefore(
+                    card,
+                    insertBefore ? target : target.nextSibling
+                );
+            }
+        });
+
+        function endDrag(e) {
+            if (_drag.card !== card || e.pointerId !== _drag.pointerId) return;
+
+            card.classList.remove("dragging");
+            document.querySelectorAll(".drag-over").forEach(function(c) {
+                c.classList.remove("drag-over");
+            });
+
+            var wasMoved = _drag.moved;
+            _drag.card = null;
+            _drag.pointerId = null;
+            _drag.moved = false;
+
+            if (wasMoved) {
+                var newOrder = Array.from(
+                    document.getElementById("grid").querySelectorAll(".card")
+                ).map(function(c) { return c.dataset.name; });
+
+                // Only send if order actually changed
+                var changed = newOrder.some(function(name, i) {
+                    return name !== _drag.originalOrder[i];
+                });
+                if (changed) {
                     stValue({ action: "reorder", order: newOrder });
-                    setTimeout(updateHeight, 30);
                 }
             }
+            setTimeout(updateHeight, 30);
+        }
 
-            card.addEventListener("touchmove", onTouchMove, { passive: false });
-            card.addEventListener("touchend", onTouchEnd);
-            card.addEventListener("touchcancel", onTouchEnd);
-        }, { passive: true });
+        card.addEventListener("pointerup", endDrag);
+        card.addEventListener("pointercancel", endDrag);
 
         grid.appendChild(card);
     });
