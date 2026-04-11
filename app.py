@@ -586,6 +586,7 @@ if "media_order"         not in st.session_state: st.session_state.media_order  
 if "deleted_files"       not in st.session_state: st.session_state.deleted_files       = set()
 if "rendered_video"      not in st.session_state: st.session_state.rendered_video      = None
 if "compressed_videos"   not in st.session_state: st.session_state.compressed_videos   = {}
+if "result_log"          not in st.session_state: st.session_state.result_log          = []
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -889,9 +890,10 @@ if media_files:
 
     # ── DEBUG ──
     if result:
-        st.success(f"✅ Python קיבל: {result}")
-    else:
-        st.info(f"📋 סדר נוכחי: {' → '.join(st.session_state.media_order)}")
+        entry = f"#{len(st.session_state.result_log)+1} {result.get('action')}({','.join((result.get('order') or [result.get('name','?')])[:3])}...)"
+        st.session_state.result_log = (st.session_state.result_log + [entry])[-5:]
+    log_str = " | ".join(st.session_state.result_log) if st.session_state.result_log else "טרם התקבלה פעולה"
+    st.info(f"📨 לוג: {log_str}\n📋 סדר: {' → '.join(st.session_state.media_order)}")
 
     if result:
         action = result.get("action")
