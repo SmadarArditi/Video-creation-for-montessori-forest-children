@@ -887,8 +887,11 @@ if media_files:
 
     result = _sortable_media(items=items_data, key=_DND_KEY, default=None)
 
-    # ── DEBUG: הראי את הסדר הנוכחי ואת הפעולה שהגיעה מהקומפוננט ──
-    st.caption(f"🔍 סדר: {' → '.join(st.session_state.media_order)} | result: {result}")
+    # ── DEBUG ──
+    if result:
+        st.success(f"✅ Python קיבל: {result}")
+    else:
+        st.info(f"📋 סדר נוכחי: {' → '.join(st.session_state.media_order)}")
 
     if result:
         action = result.get("action")
