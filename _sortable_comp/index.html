@@ -293,8 +293,8 @@ function attachTouchHandlers(grid) {
     grid.addEventListener("touchend", function() {
         if (!_touch.card) return;
 
-        if (_touch.onDel && !_touch.moved) {
-            /* ── TAP on delete button ── */
+        if (_touch.onDel) {
+            /* ── TAP on delete button (ignore small movement from finger jitter) ── */
             stValue({ action: "delete", name: _touch.delName });
         } else if (_touch.dragging) {
             /* ── end of drag ── */
