@@ -887,6 +887,9 @@ if media_files:
 
     result = _sortable_media(items=items_data, key=_DND_KEY, default=None)
 
+    # ── DEBUG: הראי את הסדר הנוכחי ואת הפעולה שהגיעה מהקומפוננט ──
+    st.caption(f"🔍 סדר: {' → '.join(st.session_state.media_order)} | result: {result}")
+
     if result:
         action = result.get("action")
         if action == "reorder":
