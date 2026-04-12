@@ -102,9 +102,11 @@ function stMsg(type, extra) {
     );
 }
 function stReady()   { stMsg("streamlit:componentReady", { apiVersion: 1 }); }
+var _pendingValue = false;
 function stValue(v)  {
     var dbg = document.getElementById("dbg");
     if (dbg) dbg.textContent = "✉ " + JSON.stringify(v).slice(0, 100);
+    _pendingValue = true;
     stMsg("streamlit:componentValue", { value: v, dataType: "object" });
 }
 function stHeight(h) { stMsg("streamlit:setFrameHeight", { height: h }); }
@@ -112,6 +114,11 @@ function stHeight(h) { stMsg("streamlit:setFrameHeight", { height: h }); }
 window.addEventListener("message", function(e) {
     if (!e.data || !e.data.type) return;
     if (e.data.type === "streamlit:render") {
+        var dbg = document.getElementById("dbg");
+        if (_pendingValue && dbg) {
+            dbg.textContent = "✓ Python עיבד! | " + dbg.textContent;
+        }
+        _pendingValue = false;
         _items = (e.data.args && e.data.args.items) || [];
         render();
     }

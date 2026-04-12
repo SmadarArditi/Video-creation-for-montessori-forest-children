@@ -203,13 +203,22 @@ hr {
     background: rgba(77,158,124,0.04) !important;
 }
 [data-testid="stFileUploaderDropzone"] { background: transparent !important; }
+[data-testid="stFileUploaderDropzone"] button {
+    background: rgba(255,255,255,0.06) !important;
+    border: 1px solid var(--border-hi) !important;
+    border-radius: 10px !important;
+    width: 100% !important;
+    padding: 0.5rem 1rem !important;
+}
 [data-testid="stFileUploaderDropzone"] button p,
-[data-testid="stFileUploaderDropzone"] button span { font-size: 0 !important; }
-[data-testid="stFileUploaderDropzone"] button p::before {
-    content: "בחרי קבצים";
-    font-size: 1rem !important;
+[data-testid="stFileUploaderDropzone"] button span,
+[data-testid="stFileUploaderDropzone"] button small { font-size: 0 !important; line-height: 0 !important; }
+[data-testid="stFileUploaderDropzone"] button::before {
+    content: "📁 בחרי קבצים";
+    font-size: 0.95rem !important;
     font-family: 'Heebo', sans-serif !important;
-    color: var(--muted) !important;
+    color: rgba(255,255,255,0.65) !important;
+    line-height: 1.5 !important;
 }
 
 /* ── media row cards ── */
@@ -252,10 +261,11 @@ hr {
 /* ── inputs ── */
 [data-testid="stNumberInput"] input,
 .stSelectbox > div > div {
-    background: var(--surface) !important;
+    background: #151c28 !important;
     border: 1px solid var(--border) !important;
     border-radius: 10px !important;
     color: var(--cream) !important;
+    -webkit-text-fill-color: var(--cream) !important;
     font-family: 'Heebo', sans-serif !important;
     transition: border-color var(--t);
 }
@@ -309,6 +319,33 @@ hr {
 .stButton > button:active {
     transform: translateY(0) scale(0.98);
     box-shadow: 0 0 20px rgba(225,95,9,0.25);
+}
+/* ── secondary button ── */
+.stButton > button[kind="secondary"] {
+    background: var(--surface-2) !important;
+    color: var(--muted) !important;
+    border: 1px solid var(--border-hi) !important;
+    box-shadow: none !important;
+    font-family: 'Heebo', sans-serif !important;
+    font-weight: 600 !important;
+}
+.stButton > button[kind="secondary"]:hover {
+    background: rgba(255,255,255,0.08) !important;
+    color: var(--cream) !important;
+    transform: none !important;
+    box-shadow: none !important;
+}
+/* ── multiselect ── */
+[data-testid="stMultiSelect"] > div > div {
+    background: #151c28 !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 10px !important;
+    color: var(--cream) !important;
+}
+[data-testid="stMultiSelect"] label,
+[data-testid="stMultiSelect"] [data-testid="stWidgetLabel"] p {
+    color: var(--muted) !important;
+    font-weight: 600 !important;
 }
 
 /* ── metric cards ── */
@@ -888,13 +925,6 @@ if media_files:
 
     result = _sortable_media(items=items_data, key=_DND_KEY, default=None)
 
-    # ── DEBUG ──
-    if result:
-        entry = f"#{len(st.session_state.result_log)+1} {result.get('action')}({','.join((result.get('order') or [result.get('name','?')])[:3])}...)"
-        st.session_state.result_log = (st.session_state.result_log + [entry])[-5:]
-    log_str = " | ".join(st.session_state.result_log) if st.session_state.result_log else "טרם התקבלה פעולה"
-    st.info(f"📨 לוג: {log_str}\n📋 סדר: {' → '.join(st.session_state.media_order)}")
-
     if result:
         action = result.get("action")
         if action == "reorder":
@@ -912,6 +942,22 @@ if media_files:
                     st.session_state.media_order.remove(name)
                 st.session_state[_DND_KEY] = None
                 st.rerun()
+
+    # ── מחיקת קבצים (Python) ──
+    od_names = [f.name for f in od]
+    if od_names:
+        _to_del = st.multiselect(
+            "🗑️ בחרי קבצים למחיקה",
+            options=od_names,
+            key="py_delete_select",
+            placeholder="בחרי קובץ…",
+        )
+        if _to_del and st.button("מחק קבצים שנבחרו", key="py_delete_btn", type="secondary"):
+            for _n in _to_del:
+                st.session_state.deleted_files.add(_n)
+                if _n in st.session_state.media_order:
+                    st.session_state.media_order.remove(_n)
+            st.rerun()
 
 # ─── SETTINGS ─────────────────────────────────────────────────────────────────
 
