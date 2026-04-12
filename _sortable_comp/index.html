@@ -186,7 +186,7 @@ function render() {
         lbl.textContent = item.name.length > 10 ? item.name.slice(0, 9) + "…" : item.name;
         card.appendChild(lbl);
 
-        /* delete button — desktop click only (mobile handled by grid touchend) */
+        /* delete button — desktop click */
         var del = document.createElement("div");
         del.className = "del";
         del.textContent = "✕";
@@ -278,7 +278,7 @@ function attachTouchHandlers(grid) {
         var dy = Math.abs(t.clientY - _touch.y0);
         if (dx > 6 || dy > 6) _touch.moved = true;
 
-        /* if dragging over del area — just move, don't start drag */
+        /* if touching del area — just move, don't start drag */
         if (_touch.onDel) return;
         if (!_touch.moved) return;
 
@@ -305,8 +305,8 @@ function attachTouchHandlers(grid) {
     grid.addEventListener("touchend", function() {
         if (!_touch.card) return;
 
-        if (_touch.onDel) {
-            /* ── TAP on delete button (ignore small movement from finger jitter) ── */
+        if (_touch.onDel && !_touch.moved) {
+            /* ── TAP on delete button ── */
             stValue({ action: "delete", name: _touch.delName });
         } else if (_touch.dragging) {
             /* ── end of drag ── */

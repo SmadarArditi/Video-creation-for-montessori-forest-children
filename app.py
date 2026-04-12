@@ -629,6 +629,7 @@ if "compressed_videos"   not in st.session_state: st.session_state.compressed_vi
 if "result_log"          not in st.session_state: st.session_state.result_log          = []
 if "yt_audio_bytes"      not in st.session_state: st.session_state.yt_audio_bytes      = None
 if "yt_audio_title"      not in st.session_state: st.session_state.yt_audio_title      = None
+if "yt_audio_ext"        not in st.session_state: st.session_state.yt_audio_ext        = "m4a"
 if "yt_cached_url"       not in st.session_state: st.session_state.yt_cached_url       = None
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -736,34 +737,46 @@ def _is_youtube_url(url: str) -> bool:
 
 
 def download_youtube_audio(url: str):
-    """Download best audio from YouTube URL → (bytes, title).
-    Uses imageio-ffmpeg's bundled binary so no system ffmpeg is needed."""
+    """Download best audio from YouTube URL → (bytes, title, ext).
+    Downloads native m4a/aac — no FFmpeg conversion needed."""
     import yt_dlp
-    import imageio_ffmpeg
-
-    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
-    ffmpeg_dir = os.path.dirname(ffmpeg_exe)
 
     with tempfile.TemporaryDirectory() as tmpdir:
         outtmpl = os.path.join(tmpdir, "audio.%(ext)s")
         ydl_opts = {
-            "format":        "bestaudio/best",
-            "outtmpl":       outtmpl,
-            "postprocessors": [{
-                "key":              "FFmpegExtractAudio",
-                "preferredcodec":   "mp3",
-                "preferredquality": "192",
-            }],
-            "ffmpeg_location": ffmpeg_dir,
-            "quiet":           True,
-            "no_warnings":     True,
+            # prefer m4a (AAC) — no conversion needed; fall back to any audio
+            "format":         "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
+            "outtmpl":        outtmpl,
+            "socket_timeout": 20,
+            "quiet":          True,
+            "no_warnings":    True,
+            # bypass YouTube 403 bot-detection by using the Android API client
+            "extractor_args": {"youtube": {"player_client": ["ios", "android", "web"]}},
+            "http_headers": {
+                "User-Agent": (
+                    "Mozilla/5.0 (Linux; Android 13; Pixel 7) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/120.0.0.0 Mobile Safari/537.36"
+                ),
+            },
         }
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=True)
+            info  = ydl.extract_info(url, download=True)
             title = info.get("title", "YouTube Audio")
-        audio_bytes = Path(os.path.join(tmpdir, "audio.mp3")).read_bytes()
+            ext   = info.get("ext", "m4a")
 
-    return audio_bytes, title
+        audio_path = Path(tmpdir) / f"audio.{ext}"
+        if not audio_path.exists():
+            # find whatever file was written
+            files = [f for f in Path(tmpdir).iterdir() if f.is_file()]
+            if not files:
+                raise RuntimeError("ההורדה הסתיימה אך לא נמצא קובץ אודיו")
+            audio_path = files[0]
+            ext = audio_path.suffix.lstrip(".")
+
+        audio_bytes = audio_path.read_bytes()
+
+    return audio_bytes, title, ext
 
 
 def blist(files, bi, bv):
@@ -981,23 +994,27 @@ with col2:
         elif _yt_input != st.session_state.yt_cached_url:
             with st.spinner("⬇️ מוריד שיר מיוטיוב… (עשוי לקחת כ-30 שניות)"):
                 try:
-                    _ab, _title = download_youtube_audio(_yt_input)
+                    _ab, _title, _ext = download_youtube_audio(_yt_input)
                     st.session_state.yt_audio_bytes = _ab
                     st.session_state.yt_audio_title = _title
+                    st.session_state.yt_audio_ext   = _ext
                     st.session_state.yt_cached_url  = _yt_input
                     st.rerun()
                 except Exception as _e:
                     st.error(f"שגיאה בהורדה: {_e}")
 
     if st.session_state.yt_audio_bytes and not audio_file:
+        _yt_ext  = st.session_state.yt_audio_ext or "m4a"
+        _yt_mime = "audio/mp4" if _yt_ext == "m4a" else f"audio/{_yt_ext}"
         st.success(f"🎵 {st.session_state.yt_audio_title}")
-        st.audio(st.session_state.yt_audio_bytes, format="audio/mp3")
+        st.audio(st.session_state.yt_audio_bytes, format=_yt_mime)
         if st.button("🗑️ הסר שיר יוטיוב", key="yt_clear_btn", type="secondary"):
             st.session_state.yt_audio_bytes = None
             st.session_state.yt_audio_title = None
+            st.session_state.yt_audio_ext   = "m4a"
             st.session_state.yt_cached_url  = None
             st.rerun()
-        audio_file = _FakeAudioFile(st.session_state.yt_audio_bytes, "youtube_audio.mp3")
+        audio_file = _FakeAudioFile(st.session_state.yt_audio_bytes, f"youtube_audio.{_yt_ext}")
 
 # step bar
 _s1 = "done"   if (media_files and audio_file) else "active"
@@ -1035,21 +1052,6 @@ if media_files:
                 st.session_state[_DND_KEY] = None
                 st.rerun()
 
-    # ── מחיקת קבצים (Python) ──
-    od_names = [f.name for f in od]
-    if od_names:
-        _to_del = st.multiselect(
-            "🗑️ בחרי קבצים למחיקה",
-            options=od_names,
-            key="py_delete_select",
-            placeholder="בחרי קובץ…",
-        )
-        if _to_del and st.button("מחק קבצים שנבחרו", key="py_delete_btn", type="secondary"):
-            for _n in _to_del:
-                st.session_state.deleted_files.add(_n)
-                if _n in st.session_state.media_order:
-                    st.session_state.media_order.remove(_n)
-            st.rerun()
 
 # ─── SETTINGS ─────────────────────────────────────────────────────────────────
 
