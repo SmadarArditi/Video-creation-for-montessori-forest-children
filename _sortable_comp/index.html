@@ -114,7 +114,6 @@ window.addEventListener("message", function(e) {
     if (e.data.type === "streamlit:render") {
         _items = (e.data.args && e.data.args.items) || [];
         render();
-        stReady(); /* re-announce after each render so Streamlit never drops values */
     }
 });
 stReady();
