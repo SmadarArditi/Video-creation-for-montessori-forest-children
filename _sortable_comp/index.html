@@ -105,7 +105,7 @@ function stReady()   { stMsg("streamlit:componentReady", { apiVersion: 1 }); }
 function stValue(v)  {
     var dbg = document.getElementById("dbg");
     if (dbg) dbg.textContent = "✉ " + JSON.stringify(v).slice(0, 100);
-    stMsg("streamlit:componentValue", { value: v, dataType: "json" });
+    stMsg("streamlit:componentValue", { value: v, dataType: "object" });
 }
 function stHeight(h) { stMsg("streamlit:setFrameHeight", { height: h }); }
 
@@ -114,6 +114,7 @@ window.addEventListener("message", function(e) {
     if (e.data.type === "streamlit:render") {
         _items = (e.data.args && e.data.args.items) || [];
         render();
+        stReady(); /* re-announce after each render so Streamlit never drops values */
     }
 });
 stReady();
