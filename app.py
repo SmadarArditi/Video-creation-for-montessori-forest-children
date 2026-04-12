@@ -1,5 +1,6 @@
 import base64
 import os
+import re
 import tempfile
 from io import BytesIO
 from pathlib import Path
@@ -260,6 +261,7 @@ hr {
 
 /* ── inputs ── */
 [data-testid="stNumberInput"] input,
+[data-testid="stTextInput"] input,
 .stSelectbox > div > div {
     background: #151c28 !important;
     border: 1px solid var(--border) !important;
@@ -271,6 +273,7 @@ hr {
 }
 [data-testid="stNumberInput"] input { text-align: center !important; }
 [data-testid="stNumberInput"] input:focus,
+[data-testid="stTextInput"] input:focus,
 .stSelectbox > div > div:focus-within {
     border-color: rgba(77,158,124,0.55) !important;
     outline: none;
@@ -624,6 +627,9 @@ if "deleted_files"       not in st.session_state: st.session_state.deleted_files
 if "rendered_video"      not in st.session_state: st.session_state.rendered_video      = None
 if "compressed_videos"   not in st.session_state: st.session_state.compressed_videos   = {}
 if "result_log"          not in st.session_state: st.session_state.result_log          = []
+if "yt_audio_bytes"      not in st.session_state: st.session_state.yt_audio_bytes      = None
+if "yt_audio_title"      not in st.session_state: st.session_state.yt_audio_title      = None
+if "yt_cached_url"       not in st.session_state: st.session_state.yt_cached_url       = None
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -711,6 +717,53 @@ def ordered(files):
     deleted  = st.session_state.deleted_files
     fm = {f.name: f for f in files if f.name not in deleted}
     return [fm[n] for n in st.session_state.media_order if n in fm]
+
+
+# ─── YouTube audio helpers ────────────────────────────────────────────────────
+
+class _FakeAudioFile:
+    """Wraps downloaded YouTube audio so it behaves like st.UploadedFile."""
+    def __init__(self, data: bytes, name: str):
+        self._data = data
+        self.name  = name
+    def getvalue(self) -> bytes: return self._data
+    def read(self)    -> bytes: return self._data
+    def __bool__(self)         : return bool(self._data)
+
+
+def _is_youtube_url(url: str) -> bool:
+    return bool(re.search(r"(youtube\.com/watch|youtu\.be/|youtube\.com/shorts)", url))
+
+
+def download_youtube_audio(url: str):
+    """Download best audio from YouTube URL → (bytes, title).
+    Uses imageio-ffmpeg's bundled binary so no system ffmpeg is needed."""
+    import yt_dlp
+    import imageio_ffmpeg
+
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    ffmpeg_dir = os.path.dirname(ffmpeg_exe)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        outtmpl = os.path.join(tmpdir, "audio.%(ext)s")
+        ydl_opts = {
+            "format":        "bestaudio/best",
+            "outtmpl":       outtmpl,
+            "postprocessors": [{
+                "key":              "FFmpegExtractAudio",
+                "preferredcodec":   "mp3",
+                "preferredquality": "192",
+            }],
+            "ffmpeg_location": ffmpeg_dir,
+            "quiet":           True,
+            "no_warnings":     True,
+        }
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            title = info.get("title", "YouTube Audio")
+        audio_bytes = Path(os.path.join(tmpdir, "audio.mp3")).read_bytes()
+
+    return audio_bytes, title
 
 
 def blist(files, bi, bv):
@@ -906,6 +959,45 @@ with col2:
     )
     if audio_file:
         st.audio(audio_file)
+
+    # ── YouTube option ──
+    st.markdown(
+        '<p style="text-align:center;color:rgba(255,255,255,0.3);'
+        'margin:0.4rem 0 0.2rem;font-size:0.8rem;letter-spacing:1px;">— או —</p>',
+        unsafe_allow_html=True,
+    )
+    _yt_col1, _yt_col2 = st.columns([5, 1])
+    with _yt_col1:
+        _yt_input = st.text_input(
+            "YouTube", placeholder="🎬 הדביקי לינק יוטיוב לשיר…",
+            label_visibility="collapsed", key="yt_url_input",
+        )
+    with _yt_col2:
+        _yt_btn = st.button("⬇️", key="yt_dl_btn", help="הורד שיר מיוטיוב")
+
+    if _yt_btn and _yt_input:
+        if not _is_youtube_url(_yt_input):
+            st.error("נא להכניס לינק YouTube תקין")
+        elif _yt_input != st.session_state.yt_cached_url:
+            with st.spinner("⬇️ מוריד שיר מיוטיוב… (עשוי לקחת כ-30 שניות)"):
+                try:
+                    _ab, _title = download_youtube_audio(_yt_input)
+                    st.session_state.yt_audio_bytes = _ab
+                    st.session_state.yt_audio_title = _title
+                    st.session_state.yt_cached_url  = _yt_input
+                    st.rerun()
+                except Exception as _e:
+                    st.error(f"שגיאה בהורדה: {_e}")
+
+    if st.session_state.yt_audio_bytes and not audio_file:
+        st.success(f"🎵 {st.session_state.yt_audio_title}")
+        st.audio(st.session_state.yt_audio_bytes, format="audio/mp3")
+        if st.button("🗑️ הסר שיר יוטיוב", key="yt_clear_btn", type="secondary"):
+            st.session_state.yt_audio_bytes = None
+            st.session_state.yt_audio_title = None
+            st.session_state.yt_cached_url  = None
+            st.rerun()
+        audio_file = _FakeAudioFile(st.session_state.yt_audio_bytes, "youtube_audio.mp3")
 
 # step bar
 _s1 = "done"   if (media_files and audio_file) else "active"
